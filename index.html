@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Skip Counting by 5s — Cumulative Cubes</title>
+<style>
+:root{
+  --card-radius: 14px;
+  --gap: 18px;
+  --cube-size: 20px;
+  --cube-gap: 4px;
+  --max-width: 1000px;
+}
+html,body{
+  height:100%;
+  margin:0;
+  background:#ffffff;
+  font-family:"Comic Sans MS","Trebuchet MS",system-ui,-apple-system,sans-serif;
+  -webkit-font-smoothing:antialiased;
+  -moz-osx-font-smoothing:grayscale;
+  color:#222;
+}
+.wrap{
+  max-width:var(--max-width);
+  margin:28px auto;
+  padding:22px;
+}
+header{
+  text-align:center;
+  margin-bottom:18px;
+}
+h1{
+  margin:0 0 6px 0;
+  font-size:28px;
+  line-height:1;
+}
+p.lead{
+  margin:0;
+  font-size:14px;
+  color:#555;
+}
+.grid{
+  display:grid;
+  gap:var(--gap);
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  align-items:start;
+  margin-top:22px;
+}
+.card{
+  background: linear-gradient(180deg, rgba(255,255,255,0.9), rgba(255,255,255,0.98));
+  border-radius:var(--card-radius);
+  padding:16px;
+  box-shadow:0 6px 18px rgba(0,0,0,0.06);
+  text-align:center;
+  transition: transform 180ms ease, box-shadow 180ms ease;
+  cursor:pointer;
+  user-select:none;
+  border:2px solid transparent;
+}
+.card:active{transform:translateY(2px) scale(.998);}
+.card:focus{outline:none;box-shadow:0 10px 24px rgba(0,0,0,0.10);}
+.number{
+  font-size:44px;
+  font-weight:700;
+  margin:6px 0 12px 0;
+  letter-spacing:1px;
+}
+.cubes{
+  display:flex;
+  flex-wrap:wrap;
+  justify-content:center;
+  gap:var(--cube-gap);
+  margin-top:6px;
+}
+.cube{
+  width:var(--cube-size);
+  height:var(--cube-size);
+  background:currentColor;
+  box-shadow:0 2px 6px rgba(0,0,0,0.1);
+  transform-origin:center;
+  transition: transform 220ms cubic-bezier(.2,.9,.3,1);
+}
+.label{
+  font-size:12px;
+  color: rgba(0,0,0,0.55);
+  margin-top:10px;
+}
+.card.play .cube{
+  transform: translateY(-8px);
+}
+.card:focus-visible{
+  outline:3px dashed rgba(0,0,0,0.12);
+  outline-offset:6px;
+}
+footer{
+  margin-top:20px;
+  font-size:13px;
+  color:#666;
+  text-align:center;
+}
+@media (max-width:460px){
+  .number{font-size:36px;}
+  .grid{grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+<h1>Skip Counting by 5s</h1>
+<p class="lead">Click a number and hear it spoken (female UK accent if available) — cubes show cumulative totals in groups of 5.</p>
+</header>
+
+<main>
+<div class="grid" id="grid" aria-live="polite"></div>
+</main>
+
+<footer>
+Tip: if the voice doesn't sound British, your browser/device may not have an en-GB voice installed. Try Chrome or Edge on desktop for best results.
+</footer>
+</div>
+
+<script>
+(function(){
+const numbers = Array.from({length:20},(_,i)=>(i+1)*5);
+const colours = [
+  "#FF6B6B","#FFB86B","#FFD76B","#9BE564","#6BE6A9",
+  "#6BD3FF","#6B9CFF","#A37BFF","#FF8AD6","#FFB3C7"
+];
+const grid=document.getElementById('grid');
+
+numbers.forEach((n,index)=>{
+  const card=document.createElement('button');
+  card.className='card';
+  card.type='button';
+  card.setAttribute('aria-label',String(n));
+  card.style.color=colours[index % colours.length];
+  
+  // calculate total cubes (cumulative)
+  const cubesHTML = Array.from({length:n}).map((_,i)=>{
+    const color = colours[Math.floor(i/5) % colours.length];
+    return `<span class="cube" style="color:${color}"></span>`;
+  }).join('');
+  
+  card.innerHTML=`
+    <div class="number">${n}</div>
+    <div class="cubes" aria-hidden="true">${cubesHTML}</div>
+    <div class="label">Click me!</div>
+  `;
+  
+  card.addEventListener('click',()=>{
+    speakNumber(n);
+    card.classList.add('play');
+    setTimeout(()=>card.classList.remove('play'),400);
+  });
+  
+  grid.appendChild(card);
+});
+
+// speech synthesis
+let chosenVoice=null;
+function pickVoice(){
+  const vlist=speechSynthesis.getVoices()||[];
+  if(!vlist.length) return false;
+  const gbVoices=vlist.filter(v=>/en[-_]?gb/i.test(v.lang));
+  if(gbVoices.length){
+    chosenVoice=gbVoices[0];
+    const femaleHints=['Female','Emma','Samantha','Kate','Olivia','Amy','Charlotte','Grace','Melanie','Hazel','Serena','Karen','Georgia'];
+    for(const h of femaleHints){
+      const f=vlist.find(v=>new RegExp(h,'i').test(v.name));
+      if(f){chosenVoice=f;break;}
+    }
+    return true;
+  }
+  const enVoices=vlist.filter(v=>/^en\b/i.test(v.lang));
+  if(enVoices.length){chosenVoice=enVoices[0];return true;}
+  if(vlist.length){chosenVoice=vlist[0];return true;}
+  return false;
+}
+function ensureVoicesThen(fn){
+  const ok=pickVoice();
+  if(ok){fn();}else{
+    speechSynthesis.onvoiceschanged=function(){pickVoice();fn();};
+    setTimeout(()=>{pickVoice();fn();},800);
+  }
+}
+function speakNumber(n){
+  const u=new SpeechSynthesisUtterance(String(n));
+  u.lang='en-GB';
+  if(chosenVoice) u.voice=chosenVoice;
+  u.rate=0.95;
+  u.pitch=1.05;
+  speechSynthesis.cancel();
+  speechSynthesis.speak(u);
+}
+ensureVoicesThen(()=>{});
+})();
+</script>
+</body>
+</html>
